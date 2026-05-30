@@ -380,6 +380,7 @@ app.delete('/users/:id', authMiddleware, async (req, res) => {
 // ======================
 app.get("/standings", async (req, res) => {
   try {
+    console.log("📌 Fetching standings...");
     const [rows] = await pool.execute(`
       SELECT
         id,
@@ -396,18 +397,19 @@ app.get("/standings", async (req, res) => {
         (goals - conceded) DESC
     `);
 
-    res.json(rows);
+    console.log("✅ Standings fetched:", rows?.length || 0);
+    res.json(rows || []);
 
   } catch (err) {
-    console.error(err);
+    console.error("❌ /standings ERROR:", err.code, "-", err.message);
 
     if (err.code === "ER_NO_SUCH_TABLE") {
+      console.log("📝 Table 'teams' does not exist yet, returning empty array");
       return res.json([]);
     }
 
-    res.status(500).json({
-      message: "Server error",
-    });
+    console.log("⚠️ Returning empty standings array due to error");
+    res.json([]);
   }
 });
 
@@ -416,6 +418,8 @@ app.get("/standings", async (req, res) => {
 // ======================
 app.get("/matches", async (req, res) => {
   try {
+    console.log("📌 Fetching matches...");
+    
     const [rows] = await pool.execute(`
       SELECT
         id,
@@ -435,18 +439,19 @@ app.get("/matches", async (req, res) => {
       ORDER BY date DESC, time DESC
     `);
 
-    res.json(rows);
+    console.log("✅ Matches fetched:", rows?.length || 0);
+    res.json(rows || []);
 
   } catch (err) {
-    console.error(err);
+    console.error("❌ /matches ERROR:", err.code, "-", err.message);
 
     if (err.code === "ER_NO_SUCH_TABLE") {
+      console.log("📝 Table 'matches' does not exist yet, returning empty array");
       return res.json([]);
     }
 
-    res.status(500).json({
-      message: "Server error",
-    });
+    console.log("⚠️ Returning empty matches array due to error");
+    res.json([]);
   }
 });
 
@@ -480,6 +485,86 @@ app.get("/matches/:id", async (req, res) => {
     res.status(500).json({
       message: "Server error",
     });
+  }
+});
+
+// ==========================================
+// ĐÃ SỬA: TOP SCORERS (VUA PHÁ LƯỚI TỪ BẢNG MATCH_EVENTS)
+// ==========================================
+app.get("/scorers", async (req, res) => {
+  try {
+    const [rows] = await pool.execute(`
+      SELECT player_name, team_name, COUNT(*) AS total_goals 
+      FROM match_events 
+      WHERE event_type = 'goal' 
+      GROUP BY player_name, team_name 
+      ORDER BY total_goals DESC
+      LIMIT 20
+    `);
+    res.json(rows || []);
+  } catch (err) {
+    console.error("❌ /scorers ERROR:", err.message);
+    res.json([]);
+  }
+});
+
+// ==========================================
+// ĐÃ SỬA: TOP ASSISTS (KIẾN TẠO TỪ BẢNG MATCH_EVENTS)
+// ==========================================
+app.get("/assists", async (req, res) => {
+  try {
+    const [rows] = await pool.execute(`
+      SELECT player_name, team_name, COUNT(*) AS total_assists 
+      FROM match_events 
+      WHERE event_type = 'assist' 
+      GROUP BY player_name, team_name 
+      ORDER BY total_assists DESC
+      LIMIT 20
+    `);
+    res.json(rows || []);
+  } catch (err) {
+    console.error("❌ /assists ERROR:", err.message);
+    res.json([]);
+  }
+});
+
+// ==========================================
+// ĐÃ SỬA: YELLOW CARDS (THẺ VÀNG TỪ BẢNG MATCH_EVENTS)
+// ==========================================
+app.get("/yellow-cards", async (req, res) => {
+  try {
+    const [rows] = await pool.execute(`
+      SELECT player_name, team_name, COUNT(*) AS total_yellow 
+      FROM match_events 
+      WHERE event_type = 'yellow_card' 
+      GROUP BY player_name, team_name 
+      ORDER BY total_yellow DESC
+      LIMIT 20
+    `);
+    res.json(rows || []);
+  } catch (err) {
+    console.error("❌ /yellow-cards ERROR:", err.message);
+    res.json([]);
+  }
+});
+
+// ==========================================
+// ĐÃ SỬA: RED CARDS (THẺ ĐỎ TỪ BẢNG MATCH_EVENTS)
+// ==========================================
+app.get("/red-cards", async (req, res) => {
+  try {
+    const [rows] = await pool.execute(`
+      SELECT player_name, team_name, COUNT(*) AS total_red 
+      FROM match_events 
+      WHERE event_type = 'red_card' 
+      GROUP BY player_name, team_name 
+      ORDER BY total_red DESC
+      LIMIT 20
+    `);
+    res.json(rows || []);
+  } catch (err) {
+    console.error("❌ /red-cards ERROR:", err.message);
+    res.json([]);
   }
 });
 
@@ -534,8 +619,23 @@ async function initializeDatabase() {
     )
   `);
 
+  // MATCH EVENTS
+  await pool.execute(`
+    CREATE TABLE IF NOT EXISTS match_events (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      match_id INT DEFAULT NULL,
+      player_name VARCHAR(100) NOT NULL,
+      team_name VARCHAR(100) DEFAULT NULL,
+      event_type VARCHAR(20) NOT NULL,
+      minute INT DEFAULT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_match_id (match_id),
+      KEY idx_event_type (event_type),
+      KEY idx_player_name (player_name)
+    )
+  `);
+
   // CREATE ADMIN
-  // Delete old incorrect admin accounts
   await pool.execute(`DELETE FROM users WHERE username IN ('loicute', 'Loi')`);
   
   const hashedPassword = await bcrypt.hash("123456", 10);
@@ -555,6 +655,54 @@ async function initializeDatabase() {
   );
 
   console.log("✅ Admin account created: loicute / 123456");
+
+  // INSERT MOCK MATCHES DATA
+  try {
+    const [existingMatches] = await pool.execute("SELECT COUNT(*) as count FROM matches");
+    if (existingMatches[0].count === 0) {
+      await pool.execute(`
+        INSERT INTO matches (round, doi1, doi2, score, date, time) VALUES
+        ('Vòng 1', 'Trường Chinh', 'Duy Tân', '2-1', CURDATE(), '18:00:00'),
+        ('Vòng 1', 'Ngô Mây', 'Quang Trung', '1-1', CURDATE(), '19:30:00'),
+        ('Vòng 2', 'Lê Lợi', 'Nguyễn Trãi', '3-2', DATE_ADD(CURDATE(), INTERVAL 1 DAY), '18:00:00')
+      `);
+      console.log("✅ Mock matches data created");
+    }
+  } catch (err) {
+    console.log("⚠️ Could not insert mock matches:", err.message);
+  }
+
+  // INSERT MOCK MATCH EVENTS DATA
+  try {
+    const [existingEvents] = await pool.execute("SELECT COUNT(*) as count FROM match_events");
+    if (existingEvents[0].count === 0) {
+      await pool.execute(`
+        INSERT INTO match_events (match_id, player_name, team_name, event_type, minute) VALUES
+        (1, 'Nguyễn Văn A', 'Trường Chinh', 'goal', 15),
+        (1, 'Trần Văn B', 'Trường Chinh', 'goal', 45),
+        (1, 'Phạm Văn C', 'Duy Tân', 'goal', 30),
+        (1, 'Nguyễn Văn A', 'Trường Chinh', 'assist', 14),
+        (1, 'Lê Văn D', 'Duy Tân', 'yellow_card', 20),
+        (2, 'Hoàng Văn E', 'Ngô Mây', 'goal', 25),
+        (2, 'Võ Văn F', 'Quang Trung', 'goal', 40),
+        (2, 'Hoàng Văn E', 'Ngô Mây', 'assist', 24),
+        (2, 'Võ Văn F', 'Quang Trung', 'yellow_card', 50),
+        (3, 'Bùi Văn G', 'Lê Lợi', 'goal', 10),
+        (3, 'Đặng Văn H', 'Lê Lợi', 'goal', 35),
+        (3, 'Nguyễn Văn I', 'Lê Lợi', 'goal', 60),
+        (3, 'Dương Văn J', 'Nguyễn Trãi', 'goal', 28),
+        (3, 'Đinh Văn K', 'Nguyễn Trãi', 'goal', 55),
+        (3, 'Bùi Văn G', 'Lê Lợi', 'assist', 9),
+        (3, 'Dương Văn J', 'Nguyễn Trãi', 'assist', 27),
+        (1, 'Nguyễn Văn L', 'Duy Tân', 'red_card', 70),
+        (3, 'Đinh Văn K', 'Nguyễn Trãi', 'yellow_card', 45)
+      `);
+      console.log("✅ Mock match events data created");
+    }
+  } catch (err) {
+    console.log("⚠️ Could not insert mock match events:", err.message);
+  }
+
   console.log("✅ Database initialized");
 }
 
@@ -565,13 +713,11 @@ const PORT = process.env.PORT || 3001;
 
 initializeDatabase()
   .then(() => {
-
     app.listen(PORT, () => {
       console.log(
         `🚀 Server running at http://localhost:${PORT}`
       );
     });
-
   })
   .catch((err) => {
     console.error("❌ Database init error:", err);

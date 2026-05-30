@@ -6,96 +6,68 @@ const API_URL = "http://localhost:3001";
 export default function BangXepHang() {
   const [matches, setMatches] = useState([]);
   const [standings, setStandings] = useState([]);
-  const [sortOrder, setSortOrder] = useState("desc");
+  const [scorersFromAPI, setScorersFromAPI] = useState([]);
+  const [assistsFromAPI, setAssistsFromAPI] = useState([]);
+  const [yellowCardsFromAPI, setYellowCardsFromAPI] = useState([]);
+  const [redCardsFromAPI, setRedCardsFromAPI] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   
   // State quản lý Tab đang xem: 'bxh' | 'pha-luoi' | 'kien-tao' | 'the-phat'
   const [activeTab, setActiveTab] = useState("bxh");
 
-  // Hàm fetch dữ liệu
+  // Hàm fetch dữ liệu từ Backend
   const fetchMatches = async () => {
     try {
       setRefreshing(true);
-      const [matchesRes, standingsRes] = await Promise.all([
-        fetch(`${API_URL}/matches`),
-        fetch(`${API_URL}/standings`)
-      ]);
       
-      if (!matchesRes.ok) throw new Error("Không thể tải dữ liệu trận đấu từ server.");
-      if (!standingsRes.ok) throw new Error("Không thể tải bảng xếp hạng từ server.");
+      // Đồng thời gọi toàn bộ các API thống kê từ Database
+      const [matchesRes, standingsRes, scorersRes, assistsRes, yellowRes, redRes] = await Promise.all([
+        fetch(`${API_URL}/matches`),
+        fetch(`${API_URL}/standings`),
+        fetch(`${API_URL}/scorers`),
+        fetch(`${API_URL}/assists`),
+        fetch(`${API_URL}/yellow-cards`),
+        fetch(`${API_URL}/red-cards`)
+      ]);
       
       const matchesData = await matchesRes.json();
       const standingsData = await standingsRes.json();
+      const scorersData = await scorersRes.json();
+      const assistsData = await assistsRes.json();
+      const yellowData = await yellowRes.json();
+      const redData = await redRes.json();
       
       setMatches(Array.isArray(matchesData) ? matchesData : []);
       setStandings(Array.isArray(standingsData) ? standingsData : []);
+      setScorersFromAPI(Array.isArray(scorersData) ? scorersData : []);
+      setAssistsFromAPI(Array.isArray(assistsData) ? assistsData : []);
+      setYellowCardsFromAPI(Array.isArray(yellowData) ? yellowData : []);
+      setRedCardsFromAPI(Array.isArray(redData) ? redData : []);
+      
+      console.log("✅ Dữ liệu tải thành công từ DB!");
+      
     } catch (err) {
-      console.error("Lỗi kết nối API trận đấu:", err);
+      console.error("Lỗi kết nối API:", err);
+      setMatches([]);
+      setStandings([]);
+      setScorersFromAPI([]);
+      setAssistsFromAPI([]);
+      setYellowCardsFromAPI([]);
+      setRedCardsFromAPI([]);
     } finally {
       setRefreshing(false);
       setLoading(false);
     }
   };
 
-  // Gọi API lấy danh sách trận đấu từ Database
   useEffect(() => {
     fetchMatches();
-    // Auto-refresh every 30 seconds
-    const interval = setInterval(fetchMatches, 30000);
+    const interval = setInterval(fetchMatches, 30000); // Tự động làm mới mỗi 30 giây
     return () => clearInterval(interval);
   }, []);
 
-  // --- THUẬT TOÁN XỬ LÝ DỮ LIỆU FRONTEND GIỮ NGUYÊN TỪ BẢN GỐC ---
-  const table = {};
-  const scorersMap = {};
-  const assistsMap = {};
-  const cardsMap = {};
-
-  matches.forEach((m) => {
-    // 1. XỬ LÝ BÀN THẮNG VÀ SỰ KIỆN TRẬN ĐẤU
-    if (m.scorers1 && Array.isArray(m.scorers1)) {
-      m.scorers1.forEach(scorer => {
-        scorersMap[scorer] = (scorersMap[scorer] || 0) + 1;
-      });
-    }
-    if (m.scorers2 && Array.isArray(m.scorers2)) {
-      m.scorers2.forEach(scorer => {
-        scorersMap[scorer] = (scorersMap[scorer] || 0) + 1;
-      });
-    }
-
-    // 2. XỬ LÝ KIẾN TẠO
-    if (m.assists1 && Array.isArray(m.assists1)) {
-      m.assists1.forEach(assist => {
-        assistsMap[assist] = (assistsMap[assist] || 0) + 1;
-      });
-    }
-    if (m.assists2 && Array.isArray(m.assists2)) {
-      m.assists2.forEach(assist => {
-        assistsMap[assist] = (assistsMap[assist] || 0) + 1;
-      });
-    }
-
-    // 3. XỬ LÝ THẺ PHẠT
-    if (m.cards1 && Array.isArray(m.cards1)) {
-      m.cards1.forEach(card => {
-        // Giả sử card là {player: ..., type: ...}
-        if (!cardsMap[card.player]) cardsMap[card.player] = { name: card.player, team: m.doi1, yellow: 0, red: 0 };
-        if (card.type === 'yellow') cardsMap[card.player].yellow += 1;
-        if (card.type === 'red') cardsMap[card.player].red += 1;
-      });
-    }
-    if (m.cards2 && Array.isArray(m.cards2)) {
-      m.cards2.forEach(card => {
-        if (!cardsMap[card.player]) cardsMap[card.player] = { name: card.player, team: m.doi2, yellow: 0, red: 0 };
-        if (card.type === 'yellow') cardsMap[card.player].yellow += 1;
-        if (card.type === 'red') cardsMap[card.player].red += 1;
-      });
-    }
-  });
-
-  // Sắp xếp thành tích
+  // 1. Sắp xếp bảng xếp hạng (Giữ nguyên)
   const sortedStandings = [...standings].sort((a, b) => {
     if (b.points !== a.points) return b.points - a.points;
     const gdA = a.goals - a.conceded;
@@ -104,9 +76,42 @@ export default function BangXepHang() {
     return b.goals - a.goals;
   });
 
-  const scorers = Object.entries(scorersMap).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-  const assists = Object.entries(assistsMap).map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-  const cards = Object.values(cardsMap).sort((a, b) => b.red - a.red || b.yellow - a.yellow);
+  // 2. LẤY DỮ LIỆU VUA PHÁ LƯỚI TỪ API BACKEND (Đã sửa đổi)
+  // Chuyển cấu trúc từ DB ({ player_name, total_goals }) sang định dạng hiển thị của giao diện
+  const scorers = scorersFromAPI.map(item => ({
+    name: item.player_name,
+    count: item.total_goals || item.goals || 0
+  }));
+
+  // 3. LẤY DỮ LIỆU KIẾN TẠO TỪ API BACKEND (Đã sửa đổi)
+  const assists = assistsFromAPI.map(item => ({
+    name: item.player_name,
+    count: item.total_assists || item.assists || 0
+  }));
+
+  // 4. GỘP VÀ XỬ LÝ THẺ PHẠT TỪ CÁC API THẺ VÀNG / THẺ ĐỎ (Đã sửa đổi)
+  const cardsMap = {};
+
+  // Duyệt mảng thẻ vàng trả về từ database
+  yellowCardsFromAPI.forEach(item => {
+    const pName = item.player_name;
+    if (!cardsMap[pName]) {
+      cardsMap[pName] = { name: pName, team: item.team_name || "Chưa rõ", yellow: 0, red: 0 };
+    }
+    cardsMap[pName].yellow = item.total_yellow || item.yellow_cards || 0;
+  });
+
+  // Duyệt mảng thẻ đỏ trả về từ database
+  redCardsFromAPI.forEach(item => {
+    const pName = item.player_name;
+    if (!cardsMap[pName]) {
+      cardsMap[pName] = { name: pName, team: item.team_name || "Chưa rõ", yellow: 0, red: 0 };
+    }
+    cardsMap[pName].red = item.total_red || item.red_cards || 0;
+  });
+
+  // Chuyển Object thành Array và sắp xếp theo ưu tiên: Thẻ đỏ giảm dần -> Thẻ vàng giảm dần
+  const cardsAll = Object.values(cardsMap).sort((a, b) => b.red - a.red || b.yellow - a.yellow);
 
   if (loading) {
     return <div style={{ textAlign: "center", padding: "50px", fontWeight: "bold" }}>Đang tải dữ liệu giải đấu...</div>;
@@ -130,7 +135,7 @@ export default function BangXepHang() {
             opacity: refreshing ? 0.6 : 1
           }}
         >
-          {refreshing ? "⏳ Đang tải..." : "🔄 Cập nhập"}
+          {refreshing ? "⏳ Đang tải..." : "🔄 Cập nhật"}
         </button>
       </div>
 
@@ -195,12 +200,19 @@ export default function BangXepHang() {
             </thead>
             <tbody>
               {scorers.map((player, i) => (
-                <tr key={player.name} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                <tr key={player.name + i} style={{ borderBottom: "1px solid #e2e8f0" }}>
                   <td style={{ padding: "12px", textAlign: "center" }}>{i + 1}</td>
                   <td style={{ padding: "12px", fontWeight: "500" }}>{player.name}</td>
                   <td style={{ padding: "12px", textAlign: "center", fontWeight: "bold", color: "#10b981" }}>{player.count}</td>
                 </tr>
               ))}
+              {scorers.length === 0 && (
+                <tr>
+                  <td colSpan="3" style={{ padding: "12px", textAlign: "center", color: "#94a3b8" }}>
+                    Chưa có dữ liệu vua phá lưới
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -219,12 +231,19 @@ export default function BangXepHang() {
             </thead>
             <tbody>
               {assists.map((player, i) => (
-                <tr key={player.name} style={{ borderBottom: "1px solid #e2e8f0" }}>
+                <tr key={player.name + i} style={{ borderBottom: "1px solid #e2e8f0" }}>
                   <td style={{ padding: "12px", textAlign: "center" }}>{i + 1}</td>
                   <td style={{ padding: "12px", fontWeight: "500" }}>{player.name}</td>
                   <td style={{ padding: "12px", textAlign: "center", fontWeight: "bold", color: "#f59e0b" }}>{player.count}</td>
                 </tr>
               ))}
+              {assists.length === 0 && (
+                <tr>
+                  <td colSpan="3" style={{ padding: "12px", textAlign: "center", color: "#94a3b8" }}>
+                    Chưa có dữ liệu kiến tạo
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -244,8 +263,8 @@ export default function BangXepHang() {
               </tr>
             </thead>
             <tbody>
-              {cards.map((player, i) => (
-                <tr key={player.name} style={{ borderBottom: "1px solid #e2e8f0" }}>
+              {cardsAll.map((player, i) => (
+                <tr key={`card-${player.name}-${i}`} style={{ borderBottom: "1px solid #e2e8f0" }}>
                   <td style={{ padding: "12px", textAlign: "center" }}>{i + 1}</td>
                   <td style={{ padding: "12px", fontWeight: "500" }}>{player.name}</td>
                   <td style={{ padding: "12px", color: "#475569" }}>{player.team}</td>
@@ -253,6 +272,13 @@ export default function BangXepHang() {
                   <td style={{ padding: "12px", textAlign: "center", fontWeight: "bold", color: "#dc2626" }}>{player.red}</td>
                 </tr>
               ))}
+              {cardsAll.length === 0 && (
+                <tr>
+                  <td colSpan="5" style={{ padding: "12px", textAlign: "center", color: "#94a3b8" }}>
+                    Chưa có dữ liệu thẻ phạt
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

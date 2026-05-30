@@ -64,3 +64,106 @@ VALUES (
 
 -- ✅ Xác nhận admin account
 -- SELECT * FROM users WHERE username = 'loicute';
+
+-- ======================
+-- SAMPLE DATA FOR TESTING
+-- ======================
+
+-- Insert sample teams
+INSERT INTO teams (name, logo_type, matches, points, goals, conceded, form)
+VALUES 
+('FC Barcelona', 'academy', 5, 13, 12, 3, 'W-W-D-W-W'),
+('Real Madrid', 'academy', 5, 12, 14, 5, 'W-W-W-D-L'),
+('Atletico Madrid', 'academy', 5, 10, 8, 4, 'W-D-W-L-W'),
+('Sevilla', 'academy', 5, 8, 7, 9, 'D-W-L-D-L'),
+('Valencia', 'academy', 5, 7, 6, 8, 'W-L-D-L-L'),
+('Athletic Bilbao', 'academy', 5, 6, 5, 7, 'D-L-W-L-D'),
+('Real Sociedad', 'academy', 5, 5, 4, 6, 'L-L-W-L-D');
+
+-- Insert sample matches with JSON data for scorers, assists, and cards
+INSERT INTO matches (round, doi1, doi2, score, date, time, scorers1, scorers2, assists1, assists2, cards1, cards2)
+VALUES 
+(
+  'Vòng 1',
+  'FC Barcelona',
+  'Real Madrid',
+  '3-2',
+  '2026-05-15',
+  '20:00',
+  '["Messi", "Suarez", "Alba"]',
+  '["Ronaldo", "Benzema"]',
+  '["Xavi", "Busquets"]',
+  '["Modric", "Kroos"]',
+  '[{"player": "Pique", "type": "yellow"}]',
+  '[{"player": "Ramos", "type": "yellow"}]'
+),
+(
+  'Vòng 2',
+  'Atletico Madrid',
+  'Valencia',
+  '2-1',
+  '2026-05-16',
+  '19:00',
+  '["Griezmann", "Costa"]',
+  '["Parejo"]',
+  '["Koke", "Savic"]',
+  '["Gomes"]',
+  '[{"player": "Godin", "type": "yellow"}, {"player": "Arias", "type": "yellow"}]',
+  '[{"player": "Nani", "type": "yellow"}]'
+),
+(
+  'Vòng 2',
+  'Sevilla',
+  'Athletic Bilbao',
+  '1-1',
+  '2026-05-16',
+  '18:00',
+  '["Ben Yedder"]',
+  '["Aduriz"]',
+  '["Navas"]',
+  '["Susaeta"]',
+  '[]',
+  '[{"player": "De Marcos", "type": "red"}]'
+),
+(
+  'Vòng 3',
+  'Real Madrid',
+  'Valencia',
+  '4-0',
+  '2026-05-17',
+  '21:00',
+  '["Ronaldo", "Benzema", "Bale", "Ronaldo"]',
+  '[]',
+  '["Kroos", "Modric", "Xavi"]',
+  '[]',
+  '[]',
+  '[{"player": "Gaya", "type": "yellow"}, {"player": "Costa", "type": "yellow"}]'
+),
+(
+  'Vòng 4',
+  'FC Barcelona',
+  'Atletico Madrid',
+  '2-1',
+  '2026-05-18',
+  '20:30',
+  '["Messi", "Suarez"]',
+  '["Griezmann"]',
+  '["Xavi", "Neymar"]',
+  '["Koke"]',
+  '[{"player": "Busquets", "type": "yellow"}]',
+  '[{"player": "Costa", "type": "red"}, {"player": "Savic", "type": "yellow"}]'
+),
+(
+  'Vòng 5',
+  'Real Sociedad',
+  'Sevilla',
+  '0-2',
+  '2026-05-19',
+  '19:00',
+  '[]',
+  '["Ben Yedder", "Navas"]',
+  '[]',
+  '["Banega", "N. Vietto"]',
+  '[{"player": "Elustondo", "type": "yellow"}]',
+  '[{"player": "Escudero", "type": "yellow"}]'
+);
