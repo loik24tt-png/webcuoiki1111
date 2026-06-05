@@ -12,11 +12,11 @@ async function initDatabase() {
     });
 
     // Create database if not exists
-    await connection.execute(`CREATE DATABASE IF NOT EXISTS ${process.env.DB_NAME || "hethongbongda"}`);
+    await connection.query(`CREATE DATABASE IF NOT EXISTS ${process.env.DB_NAME || "hethongbongda"}`);
     console.log("✅ Database created or already exists");
 
     // Switch to the database
-    await connection.execute(`USE ${process.env.DB_NAME || "hethongbongda"}`);
+    await connection.query(`USE ${process.env.DB_NAME || "hethongbongda"}`);
 
     // Drop and recreate users table
     await connection.execute("DROP TABLE IF EXISTS users");
